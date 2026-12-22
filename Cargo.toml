@@ -1,6 +1,6 @@
 [package]
 name = "wl-clipboard-watch"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Watch Wayland clipboard selection changes"
 repository = "https://github.com/so1ve/wl-clipboard-watch"
