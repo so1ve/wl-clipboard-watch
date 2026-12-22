@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1](https://github.com/so1ve/wl-clipboard-watch/compare/v0.1.0...v0.1.1) - 2026-12-22
+
+### Added
+
+- add clipboard selection writer
+
 ### Added
 
 - Blocking clipboard selection watcher with `ext-data-control-v1` support and
