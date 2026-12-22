@@ -307,7 +307,7 @@ impl Device {
         }
 
         let manager = globals
-            .bind::<ZwlrDataControlManagerV1, _, _>(handle, 1..=1, ())
+            .bind::<ZwlrDataControlManagerV1, _, _>(handle, 1..=2, ())
             .context("compositor supports neither ext-data-control-v1 nor wlr-data-control-v1")?;
         let device = manager.get_data_device(seat, handle, ());
         manager.destroy();
@@ -440,89 +440,68 @@ delegate_noop!(State: ignore WlSeat);
 delegate_noop!(State: ExtDataControlManagerV1);
 delegate_noop!(State: ZwlrDataControlManagerV1);
 
-impl Dispatch<ExtDataControlDeviceV1, ()> for State {
-    fn event(
-        state: &mut Self,
-        _proxy: &ExtDataControlDeviceV1,
-        event: ext_device::Event,
-        _data: &(),
-        _connection: &Connection,
-        _handle: &QueueHandle<Self>,
-    ) {
-        match event {
-            ext_device::Event::DataOffer { id } => state.add_offer(OfferProxy::Ext(id)),
-            ext_device::Event::Selection { id } => {
-                state.select(id.map(|offer| offer.id()));
+macro_rules! impl_data_control {
+    ($device:ty, $device_mod:ident, $offer:ty, $offer_mod:ident, $proxy_variant:ident) => {
+        impl Dispatch<$device, ()> for State {
+            fn event(
+                state: &mut Self,
+                _proxy: &$device,
+                event: $device_mod::Event,
+                _data: &(),
+                _connection: &Connection,
+                _handle: &QueueHandle<Self>,
+            ) {
+                match event {
+                    $device_mod::Event::DataOffer { id } => {
+                        state.add_offer(OfferProxy::$proxy_variant(id));
+                    }
+                    $device_mod::Event::Selection { id } => {
+                        state.select(id.map(|offer| offer.id()));
+                    }
+                    $device_mod::Event::PrimarySelection { id } => {
+                        state.discard(id.map(|offer| offer.id()));
+                    }
+                    $device_mod::Event::Finished => state.finished = true,
+                    _ => {}
+                }
             }
-            ext_device::Event::PrimarySelection { id } => {
-                state.discard(id.map(|offer| offer.id()));
-            }
-            ext_device::Event::Finished => state.finished = true,
-            _ => {}
-        }
-    }
 
-    event_created_child!(State, ExtDataControlDeviceV1, [
-        ext_device::EVT_DATA_OFFER_OPCODE => (ExtDataControlOfferV1, ())
-    ]);
+            event_created_child!(State, $device, [
+                $device_mod::EVT_DATA_OFFER_OPCODE => ($offer, ())
+            ]);
+        }
+
+        impl Dispatch<$offer, ()> for State {
+            fn event(
+                state: &mut Self,
+                proxy: &$offer,
+                event: $offer_mod::Event,
+                _data: &(),
+                _connection: &Connection,
+                _handle: &QueueHandle<Self>,
+            ) {
+                if let $offer_mod::Event::Offer { mime_type } = event {
+                    state.add_mime_type(&proxy.id(), mime_type);
+                }
+            }
+        }
+    };
 }
 
-impl Dispatch<ZwlrDataControlDeviceV1, ()> for State {
-    fn event(
-        state: &mut Self,
-        _proxy: &ZwlrDataControlDeviceV1,
-        event: wlr_device::Event,
-        _data: &(),
-        _connection: &Connection,
-        _handle: &QueueHandle<Self>,
-    ) {
-        match event {
-            wlr_device::Event::DataOffer { id } => state.add_offer(OfferProxy::Wlr(id)),
-            wlr_device::Event::Selection { id } => {
-                state.select(id.map(|offer| offer.id()));
-            }
-            wlr_device::Event::PrimarySelection { id } => {
-                state.discard(id.map(|offer| offer.id()));
-            }
-            wlr_device::Event::Finished => state.finished = true,
-            _ => {}
-        }
-    }
-
-    event_created_child!(State, ZwlrDataControlDeviceV1, [
-        wlr_device::EVT_DATA_OFFER_OPCODE => (ZwlrDataControlOfferV1, ())
-    ]);
-}
-
-impl Dispatch<ExtDataControlOfferV1, ()> for State {
-    fn event(
-        state: &mut Self,
-        proxy: &ExtDataControlOfferV1,
-        event: ext_offer::Event,
-        _data: &(),
-        _connection: &Connection,
-        _handle: &QueueHandle<Self>,
-    ) {
-        if let ext_offer::Event::Offer { mime_type } = event {
-            state.add_mime_type(&proxy.id(), mime_type);
-        }
-    }
-}
-
-impl Dispatch<ZwlrDataControlOfferV1, ()> for State {
-    fn event(
-        state: &mut Self,
-        proxy: &ZwlrDataControlOfferV1,
-        event: wlr_offer::Event,
-        _data: &(),
-        _connection: &Connection,
-        _handle: &QueueHandle<Self>,
-    ) {
-        if let wlr_offer::Event::Offer { mime_type } = event {
-            state.add_mime_type(&proxy.id(), mime_type);
-        }
-    }
-}
+impl_data_control!(
+    ExtDataControlDeviceV1,
+    ext_device,
+    ExtDataControlOfferV1,
+    ext_offer,
+    Ext
+);
+impl_data_control!(
+    ZwlrDataControlDeviceV1,
+    wlr_device,
+    ZwlrDataControlOfferV1,
+    wlr_offer,
+    Wlr
+);
 
 fn checked_deadline(timeout: Duration, name: &str) -> Result<Instant> {
     Instant::now()

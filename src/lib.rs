@@ -1,7 +1,7 @@
-//! Watch Wayland clipboard selection changes through the data-control
+//! Watch and serve Wayland clipboard selections through the data-control
 //! protocols.
 //!
-//! [`Watcher`] prefers `ext-data-control-v1` and falls back to
+//! [`Watcher`] and [`Writer`] prefer `ext-data-control-v1` and fall back to
 //! `wlr-data-control-v1`.
 //!
 //! ```no_run
@@ -30,11 +30,13 @@
 #![deny(unsafe_code)]
 
 mod watcher;
+mod writer;
 
 use std::time::Duration;
 
 use anyhow::{Result, ensure};
 pub use watcher::Watcher;
+pub use writer::Writer;
 
 const DEFAULT_MAX_MIME_BYTES: usize = 256 * 1024 * 1024;
 const DEFAULT_TRANSFER_TIMEOUT: Duration = Duration::from_secs(5);
@@ -151,9 +153,11 @@ mod tests {
     }
 
     #[test]
-    fn watcher_can_move_to_a_worker_thread() {
+    fn watcher_and_writer_can_move_across_threads() {
         const fn assert_send<T: Send>() {}
+        const fn assert_send_sync<T: Send + Sync>() {}
 
         assert_send::<Watcher>();
+        assert_send_sync::<Writer>();
     }
 }
